@@ -181,6 +181,10 @@ name = "v2_dml"
 path = "examples/v2/dml.rs"
 
 [[example]]
+name = "v2_conditional_upsert"
+path = "examples/v2/conditional_upsert.rs"
+
+[[example]]
 name = "v2_dynamic_field"
 path = "examples/v2/dynamic_field.rs"
 

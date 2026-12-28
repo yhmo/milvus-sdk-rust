@@ -171,6 +171,54 @@ async fn column_based_insert_and_upsert_reject_zero_rows_before_rpc() {
 }
 
 #[tokio::test]
+async fn write_condition_is_schema_validated_before_the_upsert_rpc() {
+    let server = MockServer::start().await;
+    let request = |condition: WriteCondition| {
+        UpsertRequest::builder()
+            .insert(
+                InsertRequest::builder()
+                    .collection_name("books")
+                    .columns(vec![FieldData::Int64 {
+                        name: "id".into(),
+                        values: vec![1],
+                    }])
+                    .build()
+                    .expect("valid insert request"),
+            )
+            .write_condition(condition)
+            .build()
+            .expect("valid upsert request shape")
+    };
+
+    let primary_key = server
+        .client
+        .upsert(request(WriteCondition::new().field("id")))
+        .await
+        .expect_err("a primary-key version column must fail local schema validation");
+    assert!(
+        primary_key
+            .to_string()
+            .contains("must not be a primary, partition, or clustering key"),
+        "unexpected upsert error: {primary_key}"
+    );
+
+    let non_integer = server
+        .client
+        .upsert(request(WriteCondition::new().field("text")))
+        .await
+        .expect_err("a non-integer version column must fail local schema validation");
+    assert!(
+        non_integer
+            .to_string()
+            .contains("must be an Int8/Int16/Int32/Int64 scalar field"),
+        "unexpected upsert error: {non_integer}"
+    );
+
+    assert_eq!(server.service.call_count("upsert"), 0);
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn local_validation_errors_force_refresh_the_shared_schema() {
     let server = MockServer::start().await;
     let invalid = || {
